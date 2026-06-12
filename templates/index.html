@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ARIDIA - Monitorização de Seca</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+  <header class="topbar-clean">
+    <div class="search-pill">
+      <span class="search-icon">🔍</span>
+      <input id="searchInput" type="text" placeholder="Procurar cidade, distrito, região ou país..." />
+    </div>
+    <div class="top-actions-clean">
+      <button id="locBtn" class="circle-btn loc-btn" aria-label="Minha Localização" title="📍 Minha Localização">📍</button>
+      <button id="lightBtn" class="circle-btn" aria-label="Modo claro">☀️</button>
+      <button id="darkBtn" class="circle-btn" aria-label="Modo escuro">🌙</button>
+      <button id="moreBtn" class="circle-btn" aria-label="Menu">⋮</button>
+    </div>
+  </header>
+
+  <!-- Indicador visual de localização -->
+  <div id="locStatus" class="loc-status hidden" role="status" aria-live="polite"></div>
+
+  <main class="app-shell">
+    <section class="slides-container" id="slidesContainer">
+      <article class="slide" data-slide="0">
+
+        <div class="hero-card glass" id="resumoCard"></div>
+
+        <h3>Indicadores rápidos</h3>
+        <div class="cards-grid" id="indicadoresGrid"></div>
+
+      </article>
+
+      <article class="slide" data-slide="1">
+        <div class="section-header">
+          <h2>Gráficos</h2>
+          <select id="filtroPeriodo" class="btn">
+            <option value="7d">7 dias</option>
+            <option value="30d" selected>30 dias</option>
+            <option value="6m">6 meses</option>
+            <option value="1a">1 ano</option>
+            <option value="5a">5 anos</option>
+          </select>
+        </div>
+        <div class="chart-grid">
+          <canvas id="chartCDI"></canvas>
+          <canvas id="chartSPI"></canvas>
+          <canvas id="chartPrecipitacao"></canvas>
+          <canvas id="chartHumidade"></canvas>
+          <canvas id="chartTemperatura"></canvas>
+          <canvas id="chartReservatorios"></canvas>
+        </div>
+      </article>
+
+      <article class="slide" data-slide="2">
+        <h2>Previsões</h2>
+        <div class="cards-grid" id="previsoesGrid"></div>
+      </article>
+
+      <article class="slide" data-slide="3">
+        <h2>Análise IA</h2>
+        <div class="glass analysis-box">
+          <p>
+            “A região do Douro apresenta condições de seca moderada a severa.
+            A precipitação acumulada encontra-se 32% abaixo da média histórica
+            dos últimos 10 anos.”
+          </p>
+          <div class="row-btns">
+            <button class="btn" id="exportPdfBtn">Exportar PDF</button>
+            <button class="btn">Exportar Excel</button>
+            <button class="btn">Partilhar relatório</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="slide" data-slide="4">
+        <h2>Comparação</h2>
+        <div class="comparison-controls glass">
+          <button class="btn">Douro vs Alentejo</button>
+          <button class="btn">Maputo vs Gaza</button>
+          <button class="btn">Portugal vs Espanha</button>
+        </div>
+        <div class="cards-grid" id="comparacaoGrid"></div>
+      </article>
+    </section>
+
+    <nav class="pager" id="pager" aria-label="Navegação de páginas">
+      <button class="dot active" data-index="0" aria-label="Inicial" title="Inicial"></button>
+      <button class="dot" data-index="1" aria-label="Gráficos" title="Gráficos"></button>
+      <button class="dot" data-index="2" aria-label="Previsões" title="Previsões"></button>
+      <button class="dot" data-index="3" aria-label="Análise IA" title="Análise IA"></button>
+      <button class="dot" data-index="4" aria-label="Comparação" title="Comparação"></button>
+    </nav>
+  </main>
+
+  <button id="mapBtn" class="fab left map-fab" aria-label="Abrir mapa">
+    <img src="{{ url_for('static', filename='assets/IconMapa.png') }}" alt="IconMapa" class="map-fab-icon" />
+  </button>
+  <button id="regionsBtn" class="fab right">☰</button>
+
+  <aside id="regionsPanel" class="side-panel">
+    <div class="panel-header">
+      <h3>Regiões monitorizadas</h3>
+      <button id="closeRegions" class="btn icon">✕</button>
+    </div>
+    <input id="regionSearch" type="text" placeholder="Pesquisar região" />
+    <div id="regionsList"></div>
+    <div class="panel-actions">
+      <button class="btn">Adicionar região</button>
+      <button class="btn">Remover região</button>
+    </div>
+  </aside>
+
+  <div id="menuPanel" class="menu-panel">
+    <button>Editar regiões monitorizadas</button>
+    <button>Alertas</button>
+    <button>Idioma</button>
+    <button>Unidades</button>
+    <button>Tipo de mapa</button>
+    <button>Nível de informação</button>
+    <button>Exportar relatório</button>
+    <button>Comunicar problema</button>
+    <button>Sobre a Aridia</button>
+  </div>
+
+  <section id="mapOverlay" class="map-overlay hidden">
+    <!-- Mapa full-screen -->
+    <div id="map"></div>
+
+    <!-- Botão OK (fechar) -->
+    <button id="closeMap" class="map-ok-btn">OK</button>
+
+    <!-- Informação da fonte de dados -->
+    <div class="copernicus-info glass">
+      <strong>Fonte:</strong> Copernicus CEMS<br>
+      <strong>Camada:</strong> <span id="copernicusLayerName">CDI — Índice de Seca</span><br>
+      <strong>Data:</strong> <span id="copernicusDataRef">—</span>
+    </div>
+
+    <!-- Controlos direita -->
+    <div class="map-right-controls">
+      <button class="map-ctrl-btn" id="mapLocateBtn" title="A minha localização">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/>
+          <line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/>
+          <circle cx="12" cy="12" r="4"/>
+        </svg>
+      </button>
+      <button class="map-ctrl-btn" id="mapLayerMenuBtn" title="Menu de camadas">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+        </svg>
+      </button>
+      <button class="map-ctrl-btn" id="mapLayersBtn" title="Tipo de camada">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="12 2 2 7 12 12 22 7 12 2"/>
+          <polyline points="2 17 12 22 22 17"/>
+          <polyline points="2 12 12 17 22 12"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Legenda camada (esquerda, abaixo do OK) -->
+    <div class="map-legend-panel" id="mapLegendPanel">
+      <div class="map-legend-title" id="mapLegendTitle">🌵 Índice de Seca CDI</div>
+      <div class="map-legend-body">
+        <div class="map-legend-gradient"></div>
+        <div class="map-legend-labels">
+          <span>Extrema</span>
+          <span>Forte</span>
+          <span>Moderada</span>
+          <span>Fraca</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Dropdown de camadas Copernicus CEMS -->
+    <div class="map-layer-dropdown hidden" id="mapLayerDropdown">
+      <button class="layer-opt active" data-layer="cdiad">🌵 Índice de Seca CDI</button>
+      <button class="layer-opt" data-layer="smian">💦 Humidade do Solo</button>
+      <button class="layer-opt" data-layer="rdria">🌾 Risco Agrícola</button>
+      <button class="layer-opt" data-layer="spgTS">📊 SPI Global</button>
+      <button class="layer-opt" data-layer="lfinx_300_lgs">🏞️ Low Flow Index</button>
+      <button class="layer-opt" data-layer="fpanv">🌿 Vegetação / fAPAR</button>
+      <button class="layer-opt" data-layer="msfTS">🔮 Previsão Seca / Húmido</button>
+    </div>
+
+    <!-- Painel de previsão (baixo) -->
+    <div class="map-forecast-panel" id="mapForecastPanel">
+      <div class="forecast-header">
+        <button class="forecast-play-btn" id="forecastPlayBtn">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+            <rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>
+          </svg>
+        </button>
+        <div class="forecast-title-wrap">
+          <span class="forecast-title">Previsão (12 horas)</span>
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+            <polyline points="18 15 12 9 6 15"/>
+          </svg>
+        </div>
+      </div>
+      <div class="forecast-date" id="forecastDate"></div>
+      <div class="forecast-slider-wrap">
+        <input type="range" id="forecastSlider" min="0" max="6" value="1" step="1" />
+      </div>
+      <div class="forecast-times" id="forecastTimes">
+        <span data-idx="0">08</span>
+        <span data-idx="1" class="f-active">Agora</span>
+        <span data-idx="2">12</span>
+        <span data-idx="3">14</span>
+        <span data-idx="4">16</span>
+        <span data-idx="5">18</span>
+        <span data-idx="6">20</span>
+      </div>
+      <div class="map-data-credit">Dados do mapa</div>
+    </div>
+  </section>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/location.js') }}"></script>
+</body>
+</html>
